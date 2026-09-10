@@ -1,29 +1,44 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
-    BOT_TOKEN: str = ""
-    ADMIN_ID: int = 5889198092
-    ADMIN_USERNAME: str = "ShodmonX"
+    BOT_TOKEN: str = Field(min_length=1, repr=False)
+    ADMIN_ID: int = Field(gt=0)
+    ADMIN_USERNAME: str = Field(min_length=1)
 
-    POSTGRES_USER: str = "admin"
-    POSTGRES_PASSWORD: str = "admin123"
-    POSTGRES_DB: str = "tickettrack-db"
-    POSTGRES_HOST: str = "db"
-    POSTGRES_PORT: int = 5432
+    POSTGRES_USER: str = "ticket_track"
+    POSTGRES_PASSWORD: str = Field(min_length=1, repr=False)
+    POSTGRES_DB: str = "ticket_track"
+    POSTGRES_HOST: str = "localhost"
+    POSTGRES_PORT: int = Field(default=5432, ge=1, le=65535)
+    SQL_ECHO: bool = False
 
-    REDIS_HOST: str = "redis"
-    REDIS_PORT: int = 6379
+    REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = Field(default=6379, ge=1, le=65535)
 
-    model_config = SettingsConfigDict(env_file=".env")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", hide_input_in_errors=True
+    )
+
+    def _database_url(self, driver: str) -> str:
+        return URL.create(
+            driver,
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        ).render_as_string(hide_password=False)
 
     @property
     def DATABASE_SYNC_URL(self) -> str:
-        return f"postgresql+psycopg2://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+        return self._database_url("postgresql+psycopg2")
 
     @property
     def DATABASE_ASYNC_URL(self) -> str:
-        return f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+        return self._database_url("postgresql+asyncpg")
 
     @property
     def REDIS_URL(self) -> str:
@@ -31,4 +46,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-

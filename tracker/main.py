@@ -1,7 +1,8 @@
 import asyncio
 import logging
 
-from tracker.scheduler import start_scheduler
+from tracker.scheduler import bot, start_scheduler
+from shared.database import engine
 
 logging.basicConfig(
     level=logging.INFO,
@@ -13,7 +14,13 @@ logger = logging.getLogger("tracker")
 
 async def main():
     logger.info("Starting Ticket Tracking Background Worker Process...")
-    await start_scheduler()
+    try:
+        await start_scheduler()
+    finally:
+        try:
+            await bot.session.close()
+        finally:
+            await engine.dispose()
 
 
 if __name__ == "__main__":
@@ -21,5 +28,6 @@ if __name__ == "__main__":
         asyncio.run(main())
     except (KeyboardInterrupt, SystemExit):
         logger.info("Ticket Tracking Background Worker stopped.")
-    except Exception as e:
-        logger.exception(e)
+    except Exception:
+        logger.exception("Background worker stopped unexpectedly")
+        raise

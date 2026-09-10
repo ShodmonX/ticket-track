@@ -6,8 +6,14 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
-      - db
+      redis:
+        condition: service_healthy
     deploy:
       resources:
         limits:
@@ -21,27 +27,22 @@ services:
     restart: unless-stopped
     env_file:
       - .env
-    depends_on:
-      - db
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     deploy:
       resources:
         limits:
           cpus: '0.50'
           memory: 512M
 
-  db:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    env_file:
-      - .env
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
   redis:
     image: redis:alpine
     restart: unless-stopped
-    ports:
-      - "6379:6379"
-
-volumes:
-  postgres_data:
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

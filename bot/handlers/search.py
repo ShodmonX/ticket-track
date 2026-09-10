@@ -2,7 +2,6 @@ from datetime import datetime
 import os
 import json
 import logging
-import asyncio
 
 from aiogram import Router, F
 from aiogram.fsm.context import FSMContext
@@ -53,8 +52,7 @@ VALID_BUS_ORIGINS = set(BUS_DATA["routes"].keys())
 # Popular lists for quick selection
 # All train stations list sorted by name
 ALL_TRAIN_STATIONS = sorted(
-    [(code, name) for code, name in TRAIN_STATIONS.items()],
-    key=lambda x: x[1]
+    [(code, name) for code, name in TRAIN_STATIONS.items()], key=lambda x: x[1]
 )
 
 
@@ -108,9 +106,7 @@ async def cmd_start_search(message: Message, state: FSMContext):
 
 
 # Step 1: Transport Type callback selection
-@router.callback_query(
-    SearchStates.transport_type, F.data.startswith("transport:")
-)
+@router.callback_query(SearchStates.transport_type, F.data.startswith("transport:"))
 async def select_transport_callback(callback: CallbackQuery, state: FSMContext):
     if callback.data is None:
         return
@@ -119,9 +115,7 @@ async def select_transport_callback(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     lang = data.get("lang", "uz")
 
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
 
     if transport_type == "bus":
@@ -138,18 +132,14 @@ async def select_transport_callback(callback: CallbackQuery, state: FSMContext):
         await state.set_state(SearchStates.bus_origin_region)
         await callback.message.edit_text(
             get_text("select_origin_region", lang),
-            reply_markup=get_cities_keyboard(
-                valid_regions, "bus_origin_region", lang
-            ),
+            reply_markup=get_cities_keyboard(valid_regions, "bus_origin_region", lang),
         )
     else:
         # 2. Train Flow: Direct Origin station selection
         await state.set_state(SearchStates.train_origin)
         await callback.message.edit_text(
             get_text("select_origin_train", lang),
-            reply_markup=get_cities_keyboard(
-                ALL_TRAIN_STATIONS, "train_origin", lang
-            ),
+            reply_markup=get_cities_keyboard(ALL_TRAIN_STATIONS, "train_origin", lang),
         )
     await callback.answer()
 
@@ -158,12 +148,11 @@ async def select_transport_callback(callback: CallbackQuery, state: FSMContext):
 # BUS FLOW HANDLERS (Region -> City Hierarchy)
 # =====================================================================
 
+
 @router.callback_query(
     SearchStates.bus_origin_region, F.data.startswith("bus_origin_region:")
 )
-async def select_bus_origin_region_callback(
-    callback: CallbackQuery, state: FSMContext
-):
+async def select_bus_origin_region_callback(callback: CallbackQuery, state: FSMContext):
     if callback.data is None:
         return
     reg_id = callback.data.split(":")[1]
@@ -178,9 +167,7 @@ async def select_bus_origin_region_callback(
             cities.append((city_id, city_name))
 
     await state.set_state(SearchStates.bus_origin_city)
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
     await callback.message.edit_text(
         get_text("select_origin_city", lang),
@@ -192,9 +179,7 @@ async def select_bus_origin_region_callback(
 @router.callback_query(
     SearchStates.bus_origin_city, F.data.startswith("bus_origin_city:")
 )
-async def select_bus_origin_city_callback(
-    callback: CallbackQuery, state: FSMContext
-):
+async def select_bus_origin_city_callback(callback: CallbackQuery, state: FSMContext):
     if callback.data is None:
         return
     city_id = callback.data.split(":")[1]
@@ -212,15 +197,11 @@ async def select_bus_origin_city_callback(
             dest_regions.append((r_id, BUS_DATA["geography"][r_id]["name"]))
 
     await state.set_state(SearchStates.bus_dest_region)
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
     await callback.message.edit_text(
         get_text("select_dest_region", lang),
-        reply_markup=get_cities_keyboard(
-            dest_regions, "bus_dest_region", lang
-        ),
+        reply_markup=get_cities_keyboard(dest_regions, "bus_dest_region", lang),
     )
     await callback.answer()
 
@@ -228,9 +209,7 @@ async def select_bus_origin_city_callback(
 @router.callback_query(
     SearchStates.bus_dest_region, F.data.startswith("bus_dest_region:")
 )
-async def select_bus_dest_region_callback(
-    callback: CallbackQuery, state: FSMContext
-):
+async def select_bus_dest_region_callback(callback: CallbackQuery, state: FSMContext):
     if callback.data is None:
         return
     reg_id = callback.data.split(":")[1]
@@ -247,9 +226,7 @@ async def select_bus_dest_region_callback(
             cities.append((c_id, BUS_CITIES[c_id]))
 
     await state.set_state(SearchStates.bus_dest_city)
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
     await callback.message.edit_text(
         get_text("select_dest_city", lang),
@@ -258,12 +235,8 @@ async def select_bus_dest_region_callback(
     await callback.answer()
 
 
-@router.callback_query(
-    SearchStates.bus_dest_city, F.data.startswith("bus_dest_city:")
-)
-async def select_bus_dest_city_callback(
-    callback: CallbackQuery, state: FSMContext
-):
+@router.callback_query(SearchStates.bus_dest_city, F.data.startswith("bus_dest_city:"))
+async def select_bus_dest_city_callback(callback: CallbackQuery, state: FSMContext):
     if callback.data is None:
         return
     city_id = callback.data.split(":")[1]
@@ -274,9 +247,7 @@ async def select_bus_dest_city_callback(
     await state.update_data(bus_arv_id=city_id, destination_name=dest_name)
 
     await state.set_state(SearchStates.date)
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
     await callback.message.edit_text(
         get_text("select_date", lang), reply_markup=get_date_keyboard(lang)
@@ -287,6 +258,7 @@ async def select_bus_dest_city_callback(
 # =====================================================================
 # TRAIN FLOW HANDLERS (Direct Stations & Text Search)
 # =====================================================================
+
 
 @router.callback_query(SearchStates.train_origin, F.data.startswith("train_origin:"))
 async def select_train_origin_callback(callback: CallbackQuery, state: FSMContext):
@@ -301,14 +273,11 @@ async def select_train_origin_callback(callback: CallbackQuery, state: FSMContex
 
     # Filter destinations (excluding origin, sorted alphabetically)
     destinations = sorted(
-        [(c, n) for c, n in ALL_TRAIN_STATIONS if n != origin_name],
-        key=lambda x: x[1]
+        [(c, n) for c, n in ALL_TRAIN_STATIONS if n != origin_name], key=lambda x: x[1]
     )
 
     await state.set_state(SearchStates.train_dest)
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
     await callback.message.edit_text(
         get_text("select_dest_train", lang),
@@ -329,9 +298,7 @@ async def select_train_dest_callback(callback: CallbackQuery, state: FSMContext)
     await state.update_data(train_arv_code=station_code, destination_name=dest_name)
 
     await state.set_state(SearchStates.date)
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
     await callback.message.edit_text(
         get_text("select_date", lang), reply_markup=get_date_keyboard(lang)
@@ -356,6 +323,7 @@ async def invalid_region_city_text_input(message: Message, state: FSMContext):
 # =====================================================================
 # SHARED FLOW HANDLERS (Date & Confirmation)
 # =====================================================================
+
 
 @router.callback_query(SearchStates.date, F.data.startswith("date:"))
 async def select_date_callback(callback: CallbackQuery, state: FSMContext):
@@ -402,9 +370,7 @@ async def search_date_text(message: Message, state: FSMContext):
     if not parsed_date:
         for fmt in ("%d-%m", "%d.%m"):
             try:
-                parsed_date = datetime.strptime(
-                    f"{text}-{current_year}", f"{fmt}-%Y"
-                )
+                parsed_date = datetime.strptime(f"{text}-{current_year}", f"{fmt}-%Y")
                 break
             except ValueError:
                 continue
@@ -456,9 +422,7 @@ async def show_confirmation_step(callback: CallbackQuery, state: FSMContext):
     )
 
     await state.set_state(SearchStates.confirm)
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
     await callback.message.edit_text(
         confirm_text, reply_markup=get_confirm_keyboard(lang), parse_mode="Markdown"
@@ -479,9 +443,7 @@ async def process_confirm_selection(callback: CallbackQuery, state: FSMContext):
             callback.message, InaccessibleMessage
         ):
             return
-        await callback.message.edit_text(
-            get_text("menu", lang), reply_markup=None
-        )
+        await callback.message.edit_text(get_text("menu", lang), reply_markup=None)
         await callback.message.answer(
             get_text("menu", lang), reply_markup=get_main_menu(lang)
         )
@@ -518,15 +480,20 @@ async def process_confirm_selection(callback: CallbackQuery, state: FSMContext):
             # Check subscription limit
             sub_type = db_user.subscription_type or "free"
             active_count_stmt = select(func.count(Subscription.id)).where(
-                Subscription.user_id == tg_id,
-                Subscription.is_active == True
+                Subscription.user_id == tg_id, Subscription.is_active.is_(True)
             )
             active_count = (await session.execute(active_count_stmt)).scalar() or 0
 
             if sub_type == "free" and active_count >= 1:
-                if callback.message is not None and not isinstance(callback.message, InaccessibleMessage):
+                if callback.message is not None and not isinstance(
+                    callback.message, InaccessibleMessage
+                ):
                     await callback.message.edit_text(
-                        get_text("limit_reached_free", lang, admin_username=settings.ADMIN_USERNAME),
+                        get_text(
+                            "limit_reached_free",
+                            lang,
+                            admin_username=settings.ADMIN_USERNAME,
+                        ),
                         reply_markup=None,
                         parse_mode="Markdown",
                     )
@@ -535,9 +502,15 @@ async def process_confirm_selection(callback: CallbackQuery, state: FSMContext):
                 return
 
             if sub_type == "standard" and active_count >= 5:
-                if callback.message is not None and not isinstance(callback.message, InaccessibleMessage):
+                if callback.message is not None and not isinstance(
+                    callback.message, InaccessibleMessage
+                ):
                     await callback.message.edit_text(
-                        get_text("limit_reached_standard", lang, admin_username=settings.ADMIN_USERNAME),
+                        get_text(
+                            "limit_reached_standard",
+                            lang,
+                            admin_username=settings.ADMIN_USERNAME,
+                        ),
                         reply_markup=None,
                         parse_mode="Markdown",
                     )
@@ -616,18 +589,41 @@ async def process_confirm_selection(callback: CallbackQuery, state: FSMContext):
                         train_num = t.get("number", "")
                         dep_time = t.get("departureDate", "").split()[-1]
                         arr_time = t.get("arrivalDate", "").split()[-1]
-                        
+
                         brand = t.get("brand")
                         origin_route = t.get("originRoute", {})
-                        if brand and brand not in ["Пассажирский", "Скорый", "Tezyurar", "Tezkor", "Passenger", "Fast"]:
+                        if brand and brand not in [
+                            "Пассажирский",
+                            "Скорый",
+                            "Tezyurar",
+                            "Tezkor",
+                            "Passenger",
+                            "Fast",
+                        ]:
                             train_name = brand
-                        elif origin_route and origin_route.get("depStationName") and origin_route.get("arvStationName"):
-                            dep_station = origin_route.get("depStationName").strip().title()
-                            arv_station = origin_route.get("arvStationName").strip().title()
-                            if "Markaziy" in arv_station: arv_station = arv_station.replace("Markaziy", "").strip()
-                            if "Yuzhny" in arv_station: arv_station = arv_station.replace("Yuzhny", "").strip()
-                            if "Южный" in arv_station: arv_station = arv_station.replace("Южный", "").strip()
-                            if "Центральный" in arv_station: arv_station = arv_station.replace("Центральный", "").strip()
+                        elif (
+                            origin_route
+                            and origin_route.get("depStationName")
+                            and origin_route.get("arvStationName")
+                        ):
+                            dep_station = (
+                                origin_route.get("depStationName").strip().title()
+                            )
+                            arv_station = (
+                                origin_route.get("arvStationName").strip().title()
+                            )
+                            if "Markaziy" in arv_station:
+                                arv_station = arv_station.replace(
+                                    "Markaziy", ""
+                                ).strip()
+                            if "Yuzhny" in arv_station:
+                                arv_station = arv_station.replace("Yuzhny", "").strip()
+                            if "Южный" in arv_station:
+                                arv_station = arv_station.replace("Южный", "").strip()
+                            if "Центральный" in arv_station:
+                                arv_station = arv_station.replace(
+                                    "Центральный", ""
+                                ).strip()
                             train_name = f"{dep_station} — {arv_station}"
                         else:
                             train_name = brand or get_text("lbl_train", lang)
@@ -637,16 +633,23 @@ async def process_confirm_selection(callback: CallbackQuery, state: FSMContext):
                             c_type = car.get("type", "")
                             for tariff in car.get("tariffs", []):
                                 st = tariff.get("classServiceType", "")
-                                free = tariff.get("freeSeats", 0) or car.get("freeSeats", 0)
+                                free = tariff.get("freeSeats", 0) or car.get(
+                                    "freeSeats", 0
+                                )
                                 if free <= 0:
                                     continue
                                 price_val = int(tariff.get("tariff", 0))
                                 c_display = format_car_class(c_type, st, lang)
                                 if c_display not in seats_by_class:
-                                    seats_by_class[c_display] = {"seats": 0, "prices": []}
+                                    seats_by_class[c_display] = {
+                                        "seats": 0,
+                                        "prices": [],
+                                    }
                                 seats_by_class[c_display]["seats"] += free
                                 if price_val:
-                                    seats_by_class[c_display]["prices"].append(price_val)
+                                    seats_by_class[c_display]["prices"].append(
+                                        price_val
+                                    )
 
                         seats_lines = []
                         for c_display, info in seats_by_class.items():
@@ -658,7 +661,9 @@ async def process_confirm_selection(callback: CallbackQuery, state: FSMContext):
                                 price_str = f"{format_price_k(prices[0])} — {format_price_k(prices[-1])}"
                             else:
                                 price_str = "—"
-                            seats_lines.append(f"  🔹 {c_display}: `{seats_num}` {get_text('lbl_seat_count', lang)} — {price_str}")
+                            seats_lines.append(
+                                f"  🔹 {c_display}: `{seats_num}` {get_text('lbl_seat_count', lang)} — {price_str}"
+                            )
 
                         if seats_lines:
                             seats_block = "\n".join(seats_lines)
@@ -671,7 +676,9 @@ async def process_confirm_selection(callback: CallbackQuery, state: FSMContext):
 
         elif transport_type == "bus" and bus_dep and bus_arv:
             try:
-                bus_res = await fetch_avtoticket_trips(date_str, int(bus_dep), int(bus_arv), 1)
+                bus_res = await fetch_avtoticket_trips(
+                    date_str, int(bus_dep), int(bus_arv), 1
+                )
                 if bus_res and bus_res.get("success") and bus_res.get("data"):
                     for day in bus_res["data"]:
                         for trip in day.get("trips", []):
@@ -680,9 +687,11 @@ async def process_confirm_selection(callback: CallbackQuery, state: FSMContext):
                             seats = trip.get("seats", 0)
                             sold = trip.get("sold_seats", 0)
                             free = seats - sold
-                            price_val = int(trip.get('price', 0))
+                            price_val = int(trip.get("price", 0))
                             price_str = format_price_k(price_val)
-                            carrier = trip.get("transporter_name", "").strip().strip('"')
+                            carrier = (
+                                trip.get("transporter_name", "").strip().strip('"')
+                            )
                             if free > 0:
                                 results.append(
                                     f"🚌 «{carrier}» | 🕒 `{dep}` ➔ `{arr}`\n"
@@ -702,11 +711,11 @@ async def process_confirm_selection(callback: CallbackQuery, state: FSMContext):
             buy_url = f"https://avtoticket.uz/trips/{bus_dep}/{bus_arv}/{date_str}"
 
         if not results:
-            transport_name = (
-                "Poyezd 🚆" if transport_type == "train" else "Avtobus 🚌"
-            )
+            transport_name = "Poyezd 🚆" if transport_type == "train" else "Avtobus 🚌"
             if lang == "ru":
-                transport_name = "Поезд 🚆" if transport_type == "train" else "Автобус 🚌"
+                transport_name = (
+                    "Поезд 🚆" if transport_type == "train" else "Автобус 🚌"
+                )
             elif lang == "en":
                 transport_name = "Train 🚆" if transport_type == "train" else "Bus 🚌"
 
@@ -741,12 +750,16 @@ async def process_confirm_selection(callback: CallbackQuery, state: FSMContext):
 
             await callback.message.edit_text(
                 results_text,
-                reply_markup=get_search_results_keyboard(lang, 1, total_pages, buy_url=buy_url),
+                reply_markup=get_search_results_keyboard(
+                    lang, 1, total_pages, buy_url=buy_url
+                ),
                 parse_mode="Markdown",
             )
 
 
-def format_search_results_page(results: list[str], page: int, page_size: int = 10) -> str:
+def format_search_results_page(
+    results: list[str], page: int, page_size: int = 10
+) -> str:
     start = (page - 1) * page_size
     end = start + page_size
     page_results = results[start:end]
@@ -765,8 +778,12 @@ async def process_search_page_callback(callback: CallbackQuery, state: FSMContex
 
     if not results:
         await callback.answer(
-            "Seans muddati tugadi." if lang == "uz" else "Сессия истекла." if lang == "ru" else "Session expired.",
-            show_alert=True
+            "Seans muddati tugadi."
+            if lang == "uz"
+            else "Сессия истекла."
+            if lang == "ru"
+            else "Session expired.",
+            show_alert=True,
         )
         return
 
@@ -793,9 +810,7 @@ async def process_search_page_callback(callback: CallbackQuery, state: FSMContex
     await state.update_data(current_page=current_page)
     formatted = format_search_results_page(results, current_page, PAGE_SIZE)
 
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
 
     transport_type = data.get("transport_type", "train")
@@ -820,7 +835,9 @@ async def process_search_page_callback(callback: CallbackQuery, state: FSMContex
 
     await callback.message.edit_text(
         results_text,
-        reply_markup=get_search_results_keyboard(lang, current_page, total_pages, buy_url=buy_url),
+        reply_markup=get_search_results_keyboard(
+            lang, current_page, total_pages, buy_url=buy_url
+        ),
         parse_mode="Markdown",
     )
     await callback.answer()
@@ -832,13 +849,9 @@ async def cancel_search_callback(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     lang = data.get("lang", "uz")
     await state.clear()
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
-    await callback.message.edit_text(
-        get_text("menu", lang), reply_markup=None
-    )
+    await callback.message.edit_text(get_text("menu", lang), reply_markup=None)
     await callback.message.answer(
         get_text("menu", lang), reply_markup=get_main_menu(lang)
     )

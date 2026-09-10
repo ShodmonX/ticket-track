@@ -12,5 +12,6 @@ COPY bot/ ./bot/
 COPY alembic.ini ./
 
 ENV PYTHONPATH=/app
+ENV PYTHONDONTWRITEBYTECODE=1
 
 CMD ["python", "-m", "tracker.main"]

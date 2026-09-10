@@ -1,0 +1,56 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ticket_track_test
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: ticket_track_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U ticket_track_test -d ticket_track_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      BOT_TOKEN: "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi"
+      ADMIN_ID: "123456789"
+      ADMIN_USERNAME: example_admin
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "55432"
+      POSTGRES_USER: ticket_track_test
+      POSTGRES_PASSWORD: test-only-password
+      POSTGRES_DB: ticket_track_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            bot/requirements.txt
+            tracker/requirements.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
+      - name: Validate migrations against PostgreSQL
+        run: |
+          alembic heads
+          alembic history
+          alembic upgrade head
+          alembic check
+      - name: Validate Compose definitions
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose -f docker-compose.prod.yml config --quiet

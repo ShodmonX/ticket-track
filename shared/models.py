@@ -1,6 +1,15 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, String, DateTime, ForeignKey, Boolean, JSON, func, Index
+from sqlalchemy import (
+    BigInteger,
+    String,
+    DateTime,
+    ForeignKey,
+    Boolean,
+    JSON,
+    func,
+    Index,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from shared.database import Base
@@ -30,14 +39,14 @@ class User(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<User telegram_id={self.telegram_id} language_code={self.language_code}>"
+        return (
+            f"<User telegram_id={self.telegram_id} language_code={self.language_code}>"
+        )
 
 
 class Subscription(Base):
     __tablename__ = "subscriptions"
-    __table_args__ = (
-        Index("idx_subscriptions_active_date", "is_active", "date"),
-    )
+    __table_args__ = (Index("idx_subscriptions_active_date", "is_active", "date"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(
@@ -53,7 +62,9 @@ class Subscription(Base):
     bus_arv_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     date: Mapped[str] = mapped_column(String(10), nullable=False)  # Format: YYYY-MM-DD
-    transport_type: Mapped[str] = mapped_column(String(20), nullable=False)  # train, bus, both
+    transport_type: Mapped[str] = mapped_column(
+        String(20), nullable=False
+    )  # train, bus, both
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=func.now(), server_default=func.now()

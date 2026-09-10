@@ -216,3 +216,31 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local configuration, secrets, and editor files
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+logs/
+*.db
+*.sqlite
+*.sqlite3
+*.sql
+*.dump
+postgres_data/
+redis_data/
+storage/
+*.backup
+*.old
+*.tmp
+*.swp

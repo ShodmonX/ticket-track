@@ -1,10 +1,15 @@
+import redis.asyncio as aioredis
+from bot.core.config import settings
 from sqlalchemy import select, delete
 import logging
-import asyncio
-import time
 
 from aiogram import Router, F
-from aiogram.types import Message, CallbackQuery, InaccessibleMessage, InlineKeyboardMarkup
+from aiogram.types import (
+    Message,
+    CallbackQuery,
+    InaccessibleMessage,
+    InlineKeyboardMarkup,
+)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from shared.database import async_session
@@ -17,8 +22,6 @@ from tracker.avtoticket import fetch_avtoticket_trips
 router = Router()
 logger = logging.getLogger("__main__")
 
-import redis.asyncio as aioredis
-from bot.core.config import settings
 
 redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
 
@@ -33,6 +36,7 @@ async def get_user_lang(tg_id: int) -> str:
 
 def get_uz_today_str() -> str:
     import datetime
+
     utc_now = datetime.datetime.now(datetime.timezone.utc)
     uz_now = utc_now + datetime.timedelta(hours=5)
     return uz_now.strftime("%Y-%m-%d")
@@ -44,7 +48,7 @@ async def auto_deactivate_expired(user_id: int):
         stmt = (
             select(Subscription)
             .where(Subscription.user_id == user_id)
-            .where(Subscription.is_active == True)
+            .where(Subscription.is_active.is_(True))
             .where(Subscription.date < uz_today_str)
         )
         res = await session.execute(stmt)
@@ -86,9 +90,7 @@ def get_subscriptions_keyboard(
             text=get_text("btn_back", lang), callback_data="track:back_to_menu"
         )
     else:
-        nav_builder.button(
-            text=get_text("btn_back", lang), callback_data="track:list"
-        )
+        nav_builder.button(text=get_text("btn_back", lang), callback_data="track:list")
     nav_builder.adjust(1)
     builder.attach(nav_builder)
     return builder.as_markup()
@@ -159,7 +161,7 @@ async def cmd_my_monitorings(message: Message):
         stmt = (
             select(Subscription)
             .where(Subscription.user_id == tg_id)
-            .where(Subscription.is_active == True)
+            .where(Subscription.is_active.is_(True))
             .where(Subscription.date >= uz_today_str)
             .order_by(Subscription.created_at.desc())
         )
@@ -191,16 +193,14 @@ async def track_list_callback(callback: CallbackQuery):
         stmt = (
             select(Subscription)
             .where(Subscription.user_id == tg_id)
-            .where(Subscription.is_active == True)
+            .where(Subscription.is_active.is_(True))
             .where(Subscription.date >= uz_today_str)
             .order_by(Subscription.created_at.desc())
         )
         res = await session.execute(stmt)
         subs = list(res.scalars().all())
 
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
 
     if not subs:
@@ -229,15 +229,15 @@ async def track_archive_list_callback(callback: CallbackQuery):
         stmt = (
             select(Subscription)
             .where(Subscription.user_id == tg_id)
-            .where((Subscription.is_active == False) | (Subscription.date < uz_today_str))
+            .where(
+                (Subscription.is_active.is_(False)) | (Subscription.date < uz_today_str)
+            )
             .order_by(Subscription.created_at.desc())
         )
         res = await session.execute(stmt)
         subs = list(res.scalars().all())
 
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
 
     if not subs:
@@ -263,7 +263,9 @@ async def track_detail_callback(callback: CallbackQuery):
     lang = await get_user_lang(tg_id)
 
     async with async_session() as session:
-        stmt = select(Subscription).where(Subscription.id == sub_id)
+        stmt = select(Subscription).where(
+            Subscription.id == sub_id, Subscription.user_id == tg_id
+        )
         res = await session.execute(stmt)
         sub = res.scalar_one_or_none()
 
@@ -294,9 +296,7 @@ async def track_detail_callback(callback: CallbackQuery):
         status=status_str,
     )
 
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
 
     await callback.message.edit_text(
@@ -318,7 +318,9 @@ async def track_pause_callback(callback: CallbackQuery):
     lang = await get_user_lang(tg_id)
 
     async with async_session() as session:
-        stmt = select(Subscription).where(Subscription.id == sub_id)
+        stmt = select(Subscription).where(
+            Subscription.id == sub_id, Subscription.user_id == tg_id
+        )
         res = await session.execute(stmt)
         sub = res.scalar_one_or_none()
 
@@ -368,7 +370,9 @@ async def track_resume_callback(callback: CallbackQuery):
     lang = await get_user_lang(tg_id)
 
     async with async_session() as session:
-        stmt = select(Subscription).where(Subscription.id == sub_id)
+        stmt = select(Subscription).where(
+            Subscription.id == sub_id, Subscription.user_id == tg_id
+        )
         res = await session.execute(stmt)
         sub = res.scalar_one_or_none()
 
@@ -417,7 +421,9 @@ async def track_delete_callback(callback: CallbackQuery):
     lang = await get_user_lang(tg_id)
 
     async with async_session() as session:
-        stmt = select(Subscription).where(Subscription.id == sub_id)
+        stmt = select(Subscription).where(
+            Subscription.id == sub_id, Subscription.user_id == tg_id
+        )
         res = await session.execute(stmt)
         sub = res.scalar_one_or_none()
         if sub:
@@ -429,7 +435,7 @@ async def track_delete_callback(callback: CallbackQuery):
         stmt_list = (
             select(Subscription)
             .where(Subscription.user_id == tg_id)
-            .where(Subscription.is_active == True)
+            .where(Subscription.is_active.is_(True))
             .where(Subscription.date >= uz_today_str)
             .order_by(Subscription.created_at.desc())
         )
@@ -438,9 +444,7 @@ async def track_delete_callback(callback: CallbackQuery):
 
     await callback.answer(get_text("action_paused", lang))
 
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
 
     if not subs:
@@ -465,7 +469,9 @@ async def track_permanent_delete_callback(callback: CallbackQuery):
     lang = await get_user_lang(tg_id)
 
     async with async_session() as session:
-        stmt = delete(Subscription).where(Subscription.id == sub_id)
+        stmt = delete(Subscription).where(
+            Subscription.id == sub_id, Subscription.user_id == tg_id
+        )
         await session.execute(stmt)
         await session.commit()
 
@@ -474,7 +480,9 @@ async def track_permanent_delete_callback(callback: CallbackQuery):
         stmt_list = (
             select(Subscription)
             .where(Subscription.user_id == tg_id)
-            .where((Subscription.is_active == False) | (Subscription.date < uz_today_str))
+            .where(
+                (Subscription.is_active.is_(False)) | (Subscription.date < uz_today_str)
+            )
             .order_by(Subscription.created_at.desc())
         )
         res_list = await session.execute(stmt_list)
@@ -482,9 +490,7 @@ async def track_permanent_delete_callback(callback: CallbackQuery):
 
     await callback.answer(get_text("action_permanent_deleted", lang))
 
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
 
     if not subs:
@@ -525,7 +531,9 @@ async def track_check_callback(callback: CallbackQuery):
         logger.error(f"Redis error checking cooldown: {e}")
 
     async with async_session() as session:
-        stmt = select(Subscription).where(Subscription.id == sub_id)
+        stmt = select(Subscription).where(
+            Subscription.id == sub_id, Subscription.user_id == tg_id
+        )
         res = await session.execute(stmt)
         sub = res.scalar_one_or_none()
 
@@ -544,9 +552,7 @@ async def track_check_callback(callback: CallbackQuery):
         await callback.answer(get_text("action_expired", lang), show_alert=True)
         return
 
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
 
     # Loading indicator
@@ -568,7 +574,9 @@ async def track_check_callback(callback: CallbackQuery):
         and sub.train_arv_code
     ):
         try:
-            train_res = await fast_ticket_track(sub.date, sub.train_dep_code, sub.train_arv_code)
+            train_res = await fast_ticket_track(
+                sub.date, sub.train_dep_code, sub.train_arv_code
+            )
             if (
                 train_res
                 and train_res.get("data")
@@ -580,18 +588,33 @@ async def track_check_callback(callback: CallbackQuery):
                     train_num = t.get("number", "")
                     dep_time = t.get("departureDate", "").split()[-1]
                     arr_time = t.get("arrivalDate", "").split()[-1]
-                    
+
                     brand = t.get("brand")
                     origin_route = t.get("originRoute", {})
-                    if brand and brand not in ["Пассажирский", "Скорый", "Tezyurar", "Tezkor", "Passenger", "Fast"]:
+                    if brand and brand not in [
+                        "Пассажирский",
+                        "Скорый",
+                        "Tezyurar",
+                        "Tezkor",
+                        "Passenger",
+                        "Fast",
+                    ]:
                         train_name = brand
-                    elif origin_route and origin_route.get("depStationName") and origin_route.get("arvStationName"):
+                    elif (
+                        origin_route
+                        and origin_route.get("depStationName")
+                        and origin_route.get("arvStationName")
+                    ):
                         dep_station = origin_route.get("depStationName").strip().title()
                         arv_station = origin_route.get("arvStationName").strip().title()
-                        if "Markaziy" in arv_station: arv_station = arv_station.replace("Markaziy", "").strip()
-                        if "Yuzhny" in arv_station: arv_station = arv_station.replace("Yuzhny", "").strip()
-                        if "Южный" in arv_station: arv_station = arv_station.replace("Южный", "").strip()
-                        if "Центральный" in arv_station: arv_station = arv_station.replace("Центральный", "").strip()
+                        if "Markaziy" in arv_station:
+                            arv_station = arv_station.replace("Markaziy", "").strip()
+                        if "Yuzhny" in arv_station:
+                            arv_station = arv_station.replace("Yuzhny", "").strip()
+                        if "Южный" in arv_station:
+                            arv_station = arv_station.replace("Южный", "").strip()
+                        if "Центральный" in arv_station:
+                            arv_station = arv_station.replace("Центральный", "").strip()
                         train_name = f"{dep_station} — {arv_station}"
                     else:
                         train_name = brand or get_text("lbl_train", lang)
@@ -622,7 +645,9 @@ async def track_check_callback(callback: CallbackQuery):
                             price_str = f"{format_price_k(prices[0])} — {format_price_k(prices[-1])}"
                         else:
                             price_str = "—"
-                        seats_lines.append(f"  🔹 {c_display}: `{seats_num}` {get_text('lbl_seat_count', lang)} — {price_str}")
+                        seats_lines.append(
+                            f"  🔹 {c_display}: `{seats_num}` {get_text('lbl_seat_count', lang)} — {price_str}"
+                        )
 
                     if seats_lines:
                         seats_block = "\n".join(seats_lines)
@@ -639,7 +664,9 @@ async def track_check_callback(callback: CallbackQuery):
         and sub.bus_arv_id
     ):
         try:
-            bus_res = await fetch_avtoticket_trips(sub.date, int(sub.bus_dep_id), int(sub.bus_arv_id), 1)
+            bus_res = await fetch_avtoticket_trips(
+                sub.date, int(sub.bus_dep_id), int(sub.bus_arv_id), 1
+            )
             if bus_res and bus_res.get("success") and bus_res.get("data"):
                 for day in bus_res["data"]:
                     for trip in day.get("trips", []):
@@ -648,7 +675,7 @@ async def track_check_callback(callback: CallbackQuery):
                         seats = trip.get("seats", 0)
                         sold = trip.get("sold_seats", 0)
                         free = seats - sold
-                        price_val = int(trip.get('price', 0))
+                        price_val = int(trip.get("price", 0))
                         price_str = format_price_k(price_val)
                         carrier = trip.get("transporter_name", "").strip().strip('"')
 
@@ -662,9 +689,7 @@ async def track_check_callback(callback: CallbackQuery):
 
     if not results:
         transport_type = sub.transport_type
-        transport_name = (
-            "Poyezd 🚆" if transport_type == "train" else "Avtobus 🚌"
-        )
+        transport_name = "Poyezd 🚆" if transport_type == "train" else "Avtobus 🚌"
         if lang == "ru":
             transport_name = "Поезд 🚆" if transport_type == "train" else "Автобус 🚌"
         elif lang == "en":
@@ -716,11 +741,10 @@ async def track_check_callback(callback: CallbackQuery):
 async def track_back_to_menu_callback(callback: CallbackQuery):
     tg_id = callback.from_user.id
     lang = await get_user_lang(tg_id)
-    if callback.message is None or isinstance(
-        callback.message, InaccessibleMessage
-    ):
+    if callback.message is None or isinstance(callback.message, InaccessibleMessage):
         return
-    await callback.message.edit_text(
+    await callback.message.edit_text(get_text("menu", lang), reply_markup=None)
+    await callback.message.answer(
         get_text("menu", lang), reply_markup=get_main_menu(lang)
     )
     await callback.answer()

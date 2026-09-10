@@ -1,6 +1,5 @@
 from sqlalchemy import select
 import logging
-import asyncio
 
 from aiogram import Router, F
 from aiogram.filters import CommandStart
@@ -55,19 +54,20 @@ async def cmd_start(message: Message, state: FSMContext):
             )
             session.add(user)
             show_lang_selector = True
-            
+
             # Notify admin about new user
             if tg_id != settings.ADMIN_ID:
                 try:
-                    from bot.main import bot
                     notify_msg = get_text(
                         "admin_new_user_start",
                         lang="uz",
                         name=first_name,
                         tg_id=tg_id,
-                        username=username or "None"
+                        username=username or "None",
                     )
-                    asyncio.create_task(bot.send_message(settings.ADMIN_ID, notify_msg, parse_mode="Markdown"))
+                    await message.bot.send_message(
+                        settings.ADMIN_ID, notify_msg, parse_mode="Markdown"
+                    )
                 except Exception as e:
                     logger.error(f"Failed to notify admin on startup: {e}")
         else:

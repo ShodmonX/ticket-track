@@ -1,6 +1,9 @@
 import httpx
-import json
+import asyncio
+import logging
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 
 async def fetch_avtoticket_trips(date: str, from_id: int, to_id: int, days: int = 3):
@@ -25,16 +28,23 @@ async def fetch_avtoticket_trips(date: str, from_id: int, to_id: int, days: int 
         async with httpx.AsyncClient(timeout=15) as client:
             response = await client.post(url, json=payload, headers=headers)
             response.raise_for_status()
-            return response.json()
+            data = response.json()
+            if not isinstance(data, dict) or not data.get("success"):
+                logger.warning("Bus provider reported an unsuccessful response")
+                return None
+            return data
 
     except httpx.HTTPStatusError as e:
         if e.response:
-            print(f"❌ HTTP xato: {e.response.status_code} {e.response.reason_phrase}")
-            print("Server javobi:", e.response.text[:500])
+            logger.warning("Bus provider returned HTTP %s", e.response.status_code)
         return None
 
     except httpx.RequestError as e:
-        print(f"❌ So'rov xatosi: {e}")
+        logger.warning("Bus provider request failed: %s", e)
+        return None
+
+    except ValueError:
+        logger.exception("Bus provider returned invalid JSON")
         return None
 
 
@@ -42,7 +52,7 @@ def fmt_time(dt_str: str) -> str:
     """'2026-06-22 08:45:00'  →  '08:45'"""
     try:
         return datetime.strptime(dt_str, "%Y-%m-%d %H:%M:%S").strftime("%H:%M")
-    except Exception:
+    except (ValueError, TypeError):
         return dt_str
 
 
@@ -50,7 +60,7 @@ def fmt_price(price) -> str:
     """115000  →  '115 000 so'm'"""
     try:
         return f"{int(price):,} so'm".replace(",", " ")
-    except Exception:
+    except (ValueError, TypeError):
         return str(price)
 
 
@@ -72,16 +82,16 @@ def print_trips(data):
         print("─" * 60)
 
         for trip in trips:
-            dep      = fmt_time(trip.get("departure_at", ""))
-            arr      = fmt_time(trip.get("arrive_at", ""))
-            seats    = trip.get("seats", 0)
-            sold     = trip.get("sold_seats", 0)
-            free     = seats - sold
-            price    = fmt_price(trip.get("price"))
-            carrier  = trip.get("transporter_name", "—").strip().strip('"')
-            bus      = trip.get("bus_model_name", "—")
+            dep = fmt_time(trip.get("departure_at", ""))
+            arr = fmt_time(trip.get("arrive_at", ""))
+            seats = trip.get("seats", 0)
+            sold = trip.get("sold_seats", 0)
+            free = seats - sold
+            price = fmt_price(trip.get("price"))
+            carrier = trip.get("transporter_name", "—").strip().strip('"')
+            bus = trip.get("bus_model_name", "—")
             platform = trip.get("platform", "—")
-            route    = trip.get("route_name_uz") or trip.get("route_name", "—")
+            route = trip.get("route_name_uz") or trip.get("route_name", "—")
 
             seat_icon = "🔴" if free <= 5 else "🟡" if free <= 15 else "🟢"
 
@@ -104,11 +114,13 @@ def print_trips(data):
 if __name__ == "__main__":
     print("🔍 Reyslар qidirilmoqda...\n")
 
-    result = fetch_avtoticket_trips(
-        date="2026-06-22",
-        from_id=1726,
-        to_id=1710224,
-        days=1
+    result = asyncio.run(
+        fetch_avtoticket_trips(
+            date=datetime.now().strftime("%Y-%m-%d"),
+            from_id=1726,
+            to_id=1710224,
+            days=1,
+        )
     )
 
     if result:
