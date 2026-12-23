@@ -1,0 +1,86 @@
+name: Production release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback:
+        description: Restore previous application images without reverting the database
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main' && !inputs.rollback
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: test
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 40
+    outputs:
+      refs: ${{ steps.push.outputs.refs }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: push
+        shell: bash
+        env:
+          ZOT_PASSWORD: ${{ secrets.ZOT_PUSH_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$RUNNER_TEMP/zot"
+          mkdir -m 700 "$DOCKER_CONFIG"
+          trap 'docker logout registry.shodmon.me >/dev/null' EXIT
+          printf %s "$ZOT_PASSWORD" | docker login registry.shodmon.me -u ci_ticket_track --password-stdin
+          refs=()
+          image=registry.shodmon.me/ticket-track/bot
+          docker build -f bot/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image:sha-$GITHUB_SHA" .
+          docker push "$image:sha-$GITHUB_SHA" | tee "$RUNNER_TEMP/push.log"
+          digest="$(awk '$2 == "digest:" { print $3 }' "$RUNNER_TEMP/push.log")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          refs+=("$image@$digest")
+          image=registry.shodmon.me/ticket-track/tracker
+          docker build -f tracker/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image:sha-$GITHUB_SHA" .
+          docker push "$image:sha-$GITHUB_SHA" | tee "$RUNNER_TEMP/push.log"
+          digest="$(awk '$2 == "digest:" { print $3 }' "$RUNNER_TEMP/push.log")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          refs+=("$image@$digest")
+          echo "refs=${refs[*]}" >> "$GITHUB_OUTPUT"
+  deploy:
+    needs: publish
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && (inputs.rollback || needs.publish.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: production
+    steps:
+      - name: Deploy immutable images or restore previous release
+        shell: bash
+        env:
+          REFS: ${{ needs.publish.outputs.refs }}
+          ROLLBACK: ${{ inputs.rollback }}
+          KEY: ${{ secrets.ZOT_DEPLOY_KEY }}
+          HOST_KEYS: ${{ secrets.ZOT_KNOWN_HOSTS }}
+          TARGET: ${{ vars.ZOT_TARGET }}
+          PORT: ${{ vars.ZOT_PORT }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$TARGET" =~ ^deploy@[0-9.]+$ && "$PORT" =~ ^[0-9]+$ ]]
+          if [[ "$ROLLBACK" == true ]]; then
+            command=rollback
+          else
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+            command="release $GITHUB_SHA ${REFS:?}"
+          fi
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$HOST_KEYS" > "$RUNNER_TEMP/hosts"
+          ssh -T -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$RUNNER_TEMP/hosts" \
+            -i "$RUNNER_TEMP/key" -p "$PORT" "$TARGET" "$command" </dev/null
